@@ -88,6 +88,12 @@ draw();
 <script>
 // Paste your Paystack PUBLIC key (starts with pk_). Never put the secret key (sk_) here.
 const PAYSTACK_KEY='pk_live_6b5a69faceb9e79fa91bfd4f8902a4e6fd12f6bd';
+// Paid orders are sent here so the shop gets them by email.
+const ORDER_FORM='https://formspree.io/f/xkjbeokz';
+async function sendOrder(order){
+try{return (await fetch(ORDER_FORM,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(order)})).ok}
+catch{return false}
+}
 if(PAYSTACK_KEY.startsWith('pk_')){
 const box=document.getElementById('momo');
 box.innerHTML=['Full name|cname|text','Email|cemail|email','Phone|cphone|tel','Delivery address|caddr|text'].map(f=>{const [l,i,t]=f.split('|');return `<label style="display:block;margin-bottom:8px">${l}<input id="${i}" type="${t}" style="display:block;width:100%;font:inherit;padding:8px"></label>`}).join('')+'<p id="msg" role="status"></p>';
@@ -99,10 +105,12 @@ const v=id=>$(id).value.trim();
 if(!v('cname')||!/^\S+@\S+\.\S+$/.test(v('cemail'))||!v('cphone')||!v('caddr')){msg.textContent='Please fill in all four fields with a valid email.';return}
 if(typeof PaystackPop==='undefined'){msg.textContent='Payment could not load. Check your connection and refresh.';return}
 const order=entries.map(([i,q])=>q+' x '+items[i][0]).join(', ');
+const details={name:v('cname'),email:v('cemail'),phone:v('cphone'),address:v('caddr'),order,total:money(total)};
 $('cart').close();
 new PaystackPop().newTransaction({key:PAYSTACK_KEY,email:v('cemail'),amount:Math.round(total*100),currency:'GHS',channels:['mobile_money','card'],
 metadata:{custom_fields:[['Name','name',v('cname')],['Phone','phone',v('cphone')],['Address','address',v('caddr')],['Order','order',order]].map(([display_name,variable_name,value])=>({display_name,variable_name,value}))},
-onSuccess:t=>{for(const k in cart)delete cart[k];draw();box.hidden=false;msg.textContent='Thank you. Your payment reference is '+t.reference+'.';$('cart').showModal()},
+onSuccess:t=>{for(const k in cart)delete cart[k];draw();box.hidden=false;msg.textContent='Thank you. Your payment reference is '+t.reference+'.';$('cart').showModal();
+sendOrder({_subject:'New paid order '+t.reference,...details,payment_reference:t.reference}).then(ok=>{if(!ok)msg.textContent+=' We could not send your order details to the shop automatically. Please call or text '+momoNumber+' with this reference.'})},
 onCancel:()=>$('cart').showModal()});
 };
 }
